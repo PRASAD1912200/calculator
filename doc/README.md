@@ -36,3 +36,6 @@ GitHub Actions runs the test suite on pushes, pull requests, and manual
 workflow dispatches. The workflow saves the console output as
 `reports/test-results.txt` and uploads it as the `calculator-test-output`
 artifact, which can be downloaded from the workflow run's **Artifacts** section.
+
+See [GitHub Actions CI: Step-by-Step Guide](GITHUB_ACTIONS_CI.md) for a
+detailed explanation of workflow steps, triggers, runners, and configuration.
