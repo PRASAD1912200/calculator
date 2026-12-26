@@ -42,13 +42,17 @@ See [GitHub Actions CI/CD: Step-by-Step Guide](GITHUB_ACTIONS_CI.md) for a
 detailed explanation of workflow steps, triggers, runners, releases, and
 configuration.
 
+For a click-by-click introduction with screenshots, see the
+[GitHub Actions CI/CD Beginner's Visual Walkthrough](GITHUB_ACTIONS_WALKTHROUGH.md).
+
 To publish a release, push a new version tag, for example:
 
 ```powershell
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.1 -m "Release v1.0.1"
+git push origin v1.0.1
 ```
 
-The package can be downloaded from the repository's **Releases** page. Public
-availability makes it downloadable; a license is still needed to grant others
-permission to reuse or redistribute the source.
+Use a new, unused version tag for each release. The package can be downloaded
+from the repository's **Releases** page. Public availability makes it
+downloadable; a license is still needed to grant others permission to reuse or
+redistribute the source.
