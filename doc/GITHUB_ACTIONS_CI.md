@@ -1,12 +1,14 @@
-# GitHub Actions CI: Step-by-Step Guide
+# GitHub Actions CI/CD: Step-by-Step Guide
 
 This guide explains how the calculator project's GitHub Actions workflow runs,
-how to configure its triggers and runners, and how to inspect its results.
+how to configure its triggers and runners, how to publish a release, and how
+to inspect results.
 
 The workflow file is
 [`../.github/workflows/tests.yml`](../.github/workflows/tests.yml). It runs
-the Python unit tests on GitHub-hosted Windows runners and uploads the console
-output as a downloadable artifact.
+the Python unit tests on GitHub-hosted Windows runners. When a version tag
+starting with `v` is pushed and tests pass, it packages the source and
+publishes a GitHub Release.
 
 ## 1. CI, workflows, jobs, runners, and actions
 
@@ -28,7 +30,7 @@ GitHub creates a fresh hosted runner environment for a job and removes it when
 the job finishes. Files on that runner are temporary unless they are uploaded
 as artifacts or otherwise sent to a persistent destination.
 
-## 2. What starts this project's CI
+## 2. What starts this project's CI/CD
 
 The current workflow has these triggers:
 
@@ -39,18 +41,20 @@ on:
   workflow_dispatch:
 ```
 
-- `push`: runs after a branch or tag is pushed to GitHub.
+- `push`: runs after a branch or tag is pushed to GitHub. All pushes run CI;
+  pushes of tags beginning with `v` also make the release job eligible to run.
 - `pull_request`: runs for pull request activity, including opening or
-  updating a pull request.
+  updating a pull request. These runs test changes but do not publish releases.
 - `workflow_dispatch`: allows a person to start a run manually from the
-  repository's **Actions** tab.
+  repository's **Actions** tab. Manual runs test the selected ref; release
+  publishing is reserved for pushing a `v` version tag.
 
 To run it manually, open the repository on GitHub, choose **Actions**, select
-**Calculator tests**, choose **Run workflow**, select a branch, and confirm.
+**Calculator CI/CD**, choose **Run workflow**, select a branch, and confirm.
 
 ## 3. How one run executes
 
-For a push or pull request, the workflow proceeds as follows:
+For a branch push, pull request, or manual run, the workflow proceeds as follows:
 
 1. GitHub receives the event and checks whether it matches the workflow's
    trigger filters.
@@ -70,21 +74,37 @@ For a push or pull request, the workflow proceeds as follows:
    runner is discarded; the uploaded artifact remains available until it
    expires under the repository's artifact retention settings.
 
+When the event is a pushed version tag beginning with `v`, an additional
+release path runs:
+
+1. The `release` job waits for the `test` job (`needs: test`).
+2. If tests fail, the release job does not run.
+3. If tests pass, a fresh Windows runner checks out the tagged source.
+4. PowerShell stages the Python source files and README, then packages them
+   into a version-named ZIP. Python cache files and tests are excluded.
+5. GitHub CLI creates a public GitHub Release for the tag and uploads the ZIP.
+
 The report path is relative to the runner's checked-out workspace. It is not a
 permanent local disk or a cloud drive. To retrieve it, open the workflow run
 and download `calculator-test-output` from its **Artifacts** section.
+To download a published source package, open the repository's **Releases**
+page. A GitHub Release is a public download destination, not a server hosting
+the program as a running service.
 
 ## 4. Current workflow, annotated
 
 This is the workflow in this repository:
 
 ```yaml
-name: Calculator tests
+name: Calculator CI/CD
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -115,6 +135,40 @@ jobs:
           name: calculator-test-output
           path: reports/test-results.txt
           if-no-files-found: warn
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Package calculator source
+        id: package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $safeTag = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          $archive = "dist\calculator-$safeTag.zip"
+          $stage = "dist\package"
+          New-Item -ItemType Directory -Force -Path "$stage\SRC" | Out-Null
+          Copy-Item -Path SRC\*.py -Destination "$stage\SRC"
+          Copy-Item -Path doc\README.md -Destination "$stage\README.md"
+          Compress-Archive -Path "$stage\*" -DestinationPath $archive -Force
+          "archive=$archive" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Create public release and upload package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        shell: pwsh
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
+            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes
 ```
 
 Line-by-line concepts:
@@ -138,8 +192,50 @@ Line-by-line concepts:
 - `if: always()` asks GitHub to attempt artifact upload even when tests fail.
 - `if-no-files-found: warn` warns rather than failing the upload step if the
   report was not created.
+- The workflow-level `permissions` grants only read access by default.
+- `release.needs: test` prevents a release from being published unless tests
+  pass.
+- `startsWith(github.ref, 'refs/tags/v')` makes the release job run only for
+  tags that start with `v`.
+- The release job gets `contents: write` because creating a GitHub Release
+  modifies repository contents. Its `GH_TOKEN` uses GitHub's automatically
+  provided token; no personal access token is stored in the repository.
+- `gh release create` creates a release for the pushed tag, generates release
+  notes, and attaches the ZIP file.
 
-## 5. Common trigger configurations
+## 5. Publish a versioned release
+
+The GitHub repository is public, so its releases and uploaded ZIP packages are
+available to download without signing in. The release workflow only publishes
+when the pushed tag starts with `v`. Create a new tag for each release; do not
+reuse a version already published.
+
+From the project root, after committing the changes intended for the release:
+
+```powershell
+git status
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
+```
+
+The tag should point at the commit that contains the release workflow and the
+source to publish. Pushing the tag starts the workflow. Open **Actions** and
+confirm the `test` job passes, then the **Publish GitHub Release** job runs.
+The package is named `calculator-v1.0.0.zip` and contains the `SRC` directory
+and a root-level `README.md`, without tests or Python cache files.
+
+To share the package, send people the repository's **Releases** page or the
+specific release URL. They can download the ZIP from **Assets**. Public
+visibility makes it accessible to others; it does not by itself grant legal
+permission to reuse, modify, or redistribute the code. Add a suitable license
+if you want to grant those permissions.
+
+If publishing fails, open the failed workflow run, select the failed job, and
+read the first error in its logs. Common causes include a failed test, a
+duplicate release tag, or repository Actions settings that disallow the
+workflow's requested `contents: write` permission.
+
+## 6. Common trigger configurations
 
 ### Run only for pushes to selected branches
 
@@ -239,7 +335,7 @@ GitHub Actions supports additional events, including issue, tag, and
 deployment events. See the [official event documentation](https://docs.github.com/actions/using-workflows/events-that-trigger-workflows)
 for the complete list and each event's available activity types.
 
-## 6. Choosing and preparing a runner
+## 7. Choosing and preparing a runner
 
 ### GitHub-hosted runners (used here)
 
@@ -301,7 +397,7 @@ trusted self-hosted runner for untrusted pull requests or public repositories
 without a carefully designed isolation and security model. Prefer GitHub-hosted
 runners for public contributions.
 
-## 7. Running the same checks locally
+## 8. Running the same checks locally
 
 Install Python 3.11, then run these PowerShell commands from the repository
 root:
@@ -325,10 +421,10 @@ if ($LASTEXITCODE -ne 0) {
 The local `reports` directory is ignored by Git. GitHub Actions uploads its
 own runner's report separately as a workflow artifact.
 
-## 8. Viewing and downloading results
+## 9. Viewing and downloading results
 
 1. Open the repository's **Actions** tab.
-2. Select **Calculator tests** and choose a run.
+2. Select **Calculator CI/CD** and choose a run.
 3. Open the `test` job to see each step's live or completed log.
 4. Download `calculator-test-output` from the run's **Artifacts** section.
 5. Extract the downloaded ZIP to read `test-results.txt`.
@@ -337,7 +433,7 @@ The log gives immediate diagnostics; the artifact is a saved copy of the test
 output. Artifact retention is controlled by GitHub repository or organization
 settings and is not permanent storage.
 
-## 9. Safe configuration practices
+## 10. Safe configuration practices
 
 - Keep workflow files and actions under review; use maintained action
   versions and update them deliberately.

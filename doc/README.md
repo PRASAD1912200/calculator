@@ -30,12 +30,25 @@ python .\SRC\calculator.py 10 divide 5
 python -m unittest discover -s test -p "test*.py"
 ```
 
-## Continuous integration
+## CI/CD
 
 GitHub Actions runs the test suite on pushes, pull requests, and manual
-workflow dispatches. The workflow saves the console output as
-`reports/test-results.txt` and uploads it as the `calculator-test-output`
-artifact, which can be downloaded from the workflow run's **Artifacts** section.
+workflow dispatches. On a pushed version tag beginning with `v`, it runs the
+tests first, packages the calculator source, then creates a public GitHub
+Release and uploads the ZIP package. The test log is also uploaded as the
+`calculator-test-output` workflow artifact.
 
-See [GitHub Actions CI: Step-by-Step Guide](GITHUB_ACTIONS_CI.md) for a
-detailed explanation of workflow steps, triggers, runners, and configuration.
+See [GitHub Actions CI/CD: Step-by-Step Guide](GITHUB_ACTIONS_CI.md) for a
+detailed explanation of workflow steps, triggers, runners, releases, and
+configuration.
+
+To publish a release, push a new version tag, for example:
+
+```powershell
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
+```
+
+The package can be downloaded from the repository's **Releases** page. Public
+availability makes it downloadable; a license is still needed to grant others
+permission to reuse or redistribute the source.

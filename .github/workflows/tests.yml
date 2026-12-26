@@ -1,9 +1,12 @@
-name: Calculator tests
+name: Calculator CI/CD
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -34,3 +37,37 @@ jobs:
           name: calculator-test-output
           path: reports/test-results.txt
           if-no-files-found: warn
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Package calculator source
+        id: package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $safeTag = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          $archive = "dist\calculator-$safeTag.zip"
+          $stage = "dist\package"
+          New-Item -ItemType Directory -Force -Path "$stage\SRC" | Out-Null
+          Copy-Item -Path SRC\*.py -Destination "$stage\SRC"
+          Copy-Item -Path doc\README.md -Destination "$stage\README.md"
+          Compress-Archive -Path "$stage\*" -DestinationPath $archive -Force
+          "archive=$archive" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Create public release and upload package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        shell: pwsh
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
+            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes
