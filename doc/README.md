@@ -45,6 +45,9 @@ configuration.
 For a click-by-click introduction with screenshots, see the
 [GitHub Actions CI/CD Beginner's Visual Walkthrough](GITHUB_ACTIONS_WALKTHROUGH.md).
 
+For a field-by-field explanation of the workflow and common alternatives, see
+[GitHub Actions Workflow Options](GITHUB_ACTIONS_WORKFLOW_OPTIONS.md).
+
 For classroom use, download the
 [beginner presentation](GitHub_Actions_CI_CD_Beginners.pptx) and follow its
 [natural-language presenter transcript](GITHUB_ACTIONS_CI_CD_PRESENTER_TRANSCRIPT.md).
