@@ -165,8 +165,8 @@ not move forward as new work is added. We use version-like names:
 the third is the patch version. For this beginner project, remember the
 practical rule: use a new, unused tag for every release.
 
-"We already published `v1.0.0`, so don't copy that old command to create
-another release. Our next example will use `v1.0.1`."
+"We already published `v1.0.0` and `v1.0.1`, so don't reuse either tag.
+Our next example will use `v1.0.2`."
 
 ## Slide 10 — Publish a new release
 
@@ -186,9 +186,9 @@ about to publish, not merely an earlier branch state."
 
 - "`git tag -a` creates an annotated version tag with a message."
 - "`git show` lets us confirm which commit the tag points to."
-- "`git push origin v1.0.1` sends the tag to GitHub and triggers the tag run."
+- "`git push origin v1.0.2` sends the tag to GitHub and triggers the tag run."
 
-**Caution:** "`v1.0.1` is a teaching example. Check that a version is unused
+**Caution:** "`v1.0.2` is a teaching example. Check that a version is unused
 before pushing it."
 
 ## Slide 11 — What the release job actually does

@@ -37,12 +37,16 @@ The current workflow has these triggers:
 ```yaml
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 ```
 
-- `push`: runs after a branch or tag is pushed to GitHub. All pushes run CI;
-  pushes of tags beginning with `v` also make the release job eligible to run.
+- `push`: runs after a branch push or a `v*` tag push. Branches continue to
+  run CI; `v*` tags run CI and make the release job eligible to run.
 - `pull_request`: runs for pull request activity, including opening or
   updating a pull request. These runs test changes but do not publish releases.
 - `workflow_dispatch`: allows a person to start a run manually from the
@@ -100,6 +104,10 @@ name: Calculator CI/CD
 
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -138,7 +146,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: windows-latest
     permissions:
@@ -168,7 +176,7 @@ jobs:
         shell: pwsh
         run: |
           gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
-            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes
+            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes --verify-tag
 ```
 
 Line-by-line concepts:
@@ -195,13 +203,13 @@ Line-by-line concepts:
 - The workflow-level `permissions` grants only read access by default.
 - `release.needs: test` prevents a release from being published unless tests
   pass.
-- `startsWith(github.ref, 'refs/tags/v')` makes the release job run only for
-  tags that start with `v`.
+- `github.event_name == 'push'` and `startsWith(github.ref, 'refs/tags/v')`
+  make the release job run only for a pushed tag that starts with `v`.
 - The release job gets `contents: write` because creating a GitHub Release
   modifies repository contents. Its `GH_TOKEN` uses GitHub's automatically
   provided token; no personal access token is stored in the repository.
-- `gh release create` creates a release for the pushed tag, generates release
-  notes, and attaches the ZIP file.
+- `gh release create --verify-tag` creates a release only for the already
+  pushed tag, generates release notes, and attaches the ZIP file.
 
 ## 5. Publish a versioned release
 
@@ -214,14 +222,16 @@ From the project root, after committing the changes intended for the release:
 
 ```powershell
 git status
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.2 -m "Release v1.0.2"
+git push origin v1.0.2
 ```
 
-The tag should point at the commit that contains the release workflow and the
-source to publish. Pushing the tag starts the workflow. Open **Actions** and
-confirm the `test` job passes, then the **Publish GitHub Release** job runs.
-The package is named `calculator-v1.0.0.zip` and contains the `SRC` directory
+Use a new, unused version tag for each release; `v1.0.0` and `v1.0.1` have
+already been used. The tag should point at the commit that contains the
+release workflow and the source to publish. Pushing the tag starts the
+workflow. Open **Actions** and confirm the `test` job passes, then the
+**Publish GitHub Release** job runs.
+The package is named `calculator-v1.0.2.zip` and contains the `SRC` directory
 and a root-level `README.md`, without tests or Python cache files.
 
 To share the package, send people the repository's **Releases** page or the

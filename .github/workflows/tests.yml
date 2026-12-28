@@ -2,6 +2,10 @@ name: Calculator CI/CD
 
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -40,7 +44,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: windows-latest
     permissions:
@@ -70,4 +74,4 @@ jobs:
         shell: pwsh
         run: |
           gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
-            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes
+            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes --verify-tag

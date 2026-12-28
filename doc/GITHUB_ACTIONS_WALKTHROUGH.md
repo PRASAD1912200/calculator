@@ -5,7 +5,7 @@ test run and then to a public release. It uses this calculator project and its
 real [CI/CD workflow](../.github/workflows/tests.yml).
 
 > **What this pipeline does:** ordinary pushes and pull requests run tests.
-> Pushing a version tag such as `v1.0.1` runs tests and, only if they pass,
+> Pushing a version tag such as `v1.0.2` runs tests and, only if they pass,
 > publishes a versioned ZIP as a GitHub Release. It publishes a downloadable
 > program; it does not host a running website or service.
 
@@ -32,7 +32,7 @@ GitHub sees a push                         Open a pull request
             |                    |
      Read logs and fix            +----> Save test-output artifact
                                  |
-                         Push a v1.0.1 tag
+                         Push a v1.0.2 tag
                                  |
                                  v
                      CI tests run again for tag
@@ -217,7 +217,7 @@ release; create a new version tag for each new release.
 
 ## 6. Publish the next release
 
-For this repository the next example version is `v1.0.1`. First commit and
+For this repository the next example version is `v1.0.2`. First commit and
 push the code you want to release. Check the branch CI run in GitHub and
 confirm it passes:
 
@@ -235,9 +235,9 @@ git push origin main
 Then create an **annotated tag** for that committed version and push the tag:
 
 ```powershell
-git tag -a v1.0.1 -m "Release v1.0.1"
-git show v1.0.1 --no-patch
-git push origin v1.0.1
+git tag -a v1.0.2 -m "Release v1.0.2"
+git show v1.0.2 --no-patch
+git push origin v1.0.2
 ```
 
 Why two pushes? The first pushes the branch commit and runs normal CI. The
@@ -247,11 +247,11 @@ package is gated on tests for precisely the version being released.
 
 After pushing the tag:
 
-1. Open **Actions** and select the run whose ref is `v1.0.1`.
+1. Open **Actions** and select the run whose ref is `v1.0.2`.
 2. Wait for `test` to succeed.
 3. Confirm **Publish GitHub Release** starts afterward and succeeds.
 4. Open **Releases** and select the new release.
-5. Download the `calculator-v1.0.1.zip` asset from **Assets**.
+5. Download the `calculator-v1.0.2.zip` asset from **Assets**.
 
 Use a tag that does not already exist. If you make a mistake before pushing
 the tag, you can correct it locally. If a release with that version has
@@ -262,8 +262,9 @@ published version.
 
 The release job runs on a fresh Windows runner, after the test job:
 
-1. **Condition:** `startsWith(github.ref, 'refs/tags/v')` filters out branch
-   and pull-request runs.
+1. **Condition:** `github.event_name == 'push'` plus
+   `startsWith(github.ref, 'refs/tags/v')` filters out branch and pull-request
+   runs.
 2. **Dependency:** `needs: test` waits for tests and blocks publishing on
    failure.
 3. **Permission:** the release job alone receives `contents: write` so it can

@@ -35,6 +35,10 @@ Current setting:
 ```yaml
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 ```
@@ -44,8 +48,8 @@ such as branch, tag, or path filters.
 
 ### `push`
 
-With no filters, every branch and tag push can start the workflow. The release
-job still has its own condition and only publishes for tags starting with `v`.
+The workflow runs for every branch push and for tags starting with `v`. The
+release job is further limited to pushed version tags that pass tests.
 
 Run on every push:
 
@@ -53,6 +57,22 @@ Run on every push:
 on:
   push:
 ```
+
+### This project's push filters
+
+```yaml
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+```
+
+This preserves CI on all branches while making tag runs specifically about
+version tags. With both `branches` and `tags` present, either a matching
+branch or a matching tag can start the workflow. Non-`v` tags do not start
+this workflow.
 
 Only selected branches:
 
@@ -255,11 +275,12 @@ Release`.
 Current release condition:
 
 ```yaml
-if: startsWith(github.ref, 'refs/tags/v')
+if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
 ```
 
-This allows the job only when the Git ref is a version tag starting with
-`v`. In expressions, `github.ref` is the ref that caused the run.
+This allows the job only for a push event whose Git ref is a version tag
+starting with `v`. Therefore branch pushes, pull requests, and manual runs
+skip release publishing even if someone manually selects a tag.
 
 Common condition examples:
 
@@ -671,9 +692,10 @@ gh release create v1.1.0-rc.1 dist\calculator-v1.1.0-rc.1.zip `
 ```
 
 Other options include `--draft`, `--latest`, `--target`, and
-`--notes-start-tag`. Use `--draft` when a person should review the release
-before publishing it. The CLI authenticates using `GH_TOKEN`, which the
-workflow sets to `${{ github.token }}`.
+`--notes-start-tag`. `--verify-tag` (used by this workflow) requires the
+already-pushed tag to exist. Use `--draft` when a person should review the
+release before publishing it. The CLI authenticates using `GH_TOKEN`, which
+the workflow sets to `${{ github.token }}`.
 
 ## 15. Whole-workflow combinations
 
@@ -732,7 +754,7 @@ the workflow file.
 | Current field | Current value | Common alternatives |
 | --- | --- | --- |
 | Workflow `name` | `Calculator CI/CD` | `Python CI`, `Tests`, another friendly label |
-| `on.push` | All pushes | Branch, tag, or path filters |
+| `on.push` | All branches and `v*` tags | Branch, tag, or path filters |
 | `on.pull_request` | Pull request activity | Base-branch, path, or activity-type filters |
 | `on.workflow_dispatch` | Manual run | Add string, choice, boolean, or environment inputs |
 | Workflow permissions | `contents: read` | Other named permissions at `read`, `write`, or `none` |
@@ -742,7 +764,7 @@ the workflow file.
 | Test `shell` | `pwsh` | `bash`, `powershell`, `sh`, or default |
 | Artifact condition | `always()` | `success()`, `failure()`, or another expression |
 | Artifact missing file | `warn` | `error` or `ignore` |
-| Release `if` | Version tags starting with `v` | Branch/ref checks or another expression |
+| Release `if` | Pushed version tags starting with `v` | Branch/ref checks or another expression |
 | Release `needs` | `test` | One job, multiple prerequisites, or no dependency |
 | Release permission | `contents: write` | Least privilege required by a different publisher |
 | Release command | `gh release create` | Draft/prerelease flags, notes, title, target options |
