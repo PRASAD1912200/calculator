@@ -141,31 +141,24 @@ commits pushed to the PR), `reopened`, `closed`, `ready_for_review`, and
 
 ### `workflow_dispatch`
 
-The current empty configuration enables a manual run from the Actions tab:
-
-```yaml
-on:
-  workflow_dispatch:
-```
-
-Manual run with a branch selection and required text input:
+The workflow's manual trigger asks for a new release tag:
 
 ```yaml
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: Test target
+      release_tag:
+        description: New release version tag (for example v1.0.3)
         required: true
-        default: calculator
         type: string
 ```
 
 Input `type` can be `string`, `choice`, `boolean`, or `environment`.
 For `choice`, provide `options`, for example `options: [staging, production]`.
-Inputs are read in expressions such as `${{ inputs.target }}`. A manual run
-does not publish a release in this project unless the run is on a pushed
-version tag and the release job's condition is satisfied.
+Inputs are read in expressions such as `${{ inputs.release_tag }}`. For this
+project, the manual run tests the selected branch and publishes a release
+using the supplied new tag, provided tests pass. Use a new
+`vMAJOR.MINOR.PATCH` value each time.
 
 ### Other trigger examples
 
@@ -275,12 +268,15 @@ Release`.
 Current release condition:
 
 ```yaml
-if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+if: >-
+  (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+  || github.event_name == 'workflow_dispatch'
 ```
 
-This allows the job only for a push event whose Git ref is a version tag
-starting with `v`. Therefore branch pushes, pull requests, and manual runs
-skip release publishing even if someone manually selects a tag.
+This allows the release job for a pushed version tag or a manual dispatch.
+Branch pushes and pull requests only run tests. On manual dispatch, the user
+supplies a new tag; the workflow validates that it is unused and creates it
+on the selected branch commit after tests pass.
 
 Common condition examples:
 
@@ -756,7 +752,7 @@ the workflow file.
 | Workflow `name` | `Calculator CI/CD` | `Python CI`, `Tests`, another friendly label |
 | `on.push` | All branches and `v*` tags | Branch, tag, or path filters |
 | `on.pull_request` | Pull request activity | Base-branch, path, or activity-type filters |
-| `on.workflow_dispatch` | Manual run | Add string, choice, boolean, or environment inputs |
+| `on.workflow_dispatch` | Manual release run requiring a new version tag | Add other inputs |
 | Workflow permissions | `contents: read` | Other named permissions at `read`, `write`, or `none` |
 | Test `runs-on` | `windows-latest` | `ubuntu-latest`, `macos-latest`, pinned image, self-hosted labels |
 | Checkout action | `actions/checkout@v4` | Ref, depth, credential persistence inputs |

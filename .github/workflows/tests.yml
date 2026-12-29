@@ -8,6 +8,11 @@ on:
       - "v*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: New release version tag (for example v1.0.3)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -44,7 +49,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: windows-latest
     permissions:
@@ -53,12 +60,34 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate manual release tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne "branch") {
+            throw "Start a manual release from a branch, not from a tag."
+          }
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Release tag must use vMAJOR.MINOR.PATCH format, for example v1.0.3."
+          }
+          $existingTag = git ls-remote --refs origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not check whether the release tag already exists."
+          }
+          if ($existingTag) {
+            throw "Tag $env:RELEASE_TAG already exists. Enter a new version tag."
+          }
+
       - name: Package calculator source
         id: package
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $safeTag = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          $safeTag = $env:RELEASE_TAG -replace '[^A-Za-z0-9._-]', '-'
           $archive = "dist\calculator-$safeTag.zip"
           $stage = "dist\package"
           New-Item -ItemType Directory -Force -Path "$stage\SRC" | Out-Null
@@ -71,7 +100,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
         shell: pwsh
         run: |
-          gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
-            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes --verify-tag
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            gh release create "$env:RELEASE_TAG" "$env:ARCHIVE" `
+              --target "$env:GITHUB_SHA" --title "Calculator $env:RELEASE_TAG" --generate-notes
+          } else {
+            gh release create "$env:RELEASE_TAG" "$env:ARCHIVE" `
+              --title "Calculator $env:RELEASE_TAG" --generate-notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }

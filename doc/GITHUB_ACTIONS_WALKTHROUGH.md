@@ -5,9 +5,10 @@ test run and then to a public release. It uses this calculator project and its
 real [CI/CD workflow](../.github/workflows/tests.yml).
 
 > **What this pipeline does:** ordinary pushes and pull requests run tests.
-> Pushing a version tag such as `v1.0.2` runs tests and, only if they pass,
-> publishes a versioned ZIP as a GitHub Release. It publishes a downloadable
-> program; it does not host a running website or service.
+> Pushing a version tag such as `v1.0.3`, or manually dispatching with a new
+> version tag, runs tests and publishes a versioned ZIP as a GitHub Release
+> only if they pass. It publishes a downloadable program; it does not host a
+> running website or service.
 
 ## The whole journey at a glance
 
@@ -32,7 +33,7 @@ GitHub sees a push                         Open a pull request
             |                    |
      Read logs and fix            +----> Save test-output artifact
                                  |
-                         Push a v1.0.2 tag
+                         Push a v1.0.3 tag
                                  |
                                  v
                      CI tests run again for tag
@@ -116,10 +117,11 @@ In the repository:
 1. Choose **Actions**.
 2. Choose **Calculator CI/CD**.
 3. Choose **Run workflow**.
-4. Select a branch and choose **Run workflow** again.
+4. Select a branch, enter a new release tag such as `v1.0.3`, and choose
+   **Run workflow** again.
 
-This tests the selected branch. It does **not** publish a release because a
-manual run on a branch is not a version-tag push.
+This tests the selected branch and, if tests pass, creates the new tag on that
+commit and publishes the release. Do not reuse a tag that already exists.
 
 ## 3. Follow the CI run in GitHub
 
@@ -200,10 +202,9 @@ development. The `v` convention makes versions easy to recognize:
 - `v1.1.0`: a compatible minor feature release
 - `v2.0.0`: a major version that may include breaking changes
 
-The workflow checks whether the Git reference starts with `refs/tags/v`.
-Every push still runs CI, including tags; only a `v` tag makes the release job
-eligible. A release job also has `needs: test`, so it does not publish if
-testing fails.
+Every push still runs CI. A pushed `v` tag makes the release job eligible; a
+manual run also makes it eligible after the user supplies a new version tag.
+The release job has `needs: test`, so it does not publish if testing fails.
 
 You can inspect the first release's tag locally with:
 
@@ -217,7 +218,8 @@ release; create a new version tag for each new release.
 
 ## 6. Publish the next release
 
-For this repository the next example version is `v1.0.2`. First commit and
+For this example, use a new version such as `v1.0.3` only if that tag is still
+unused. First commit and
 push the code you want to release. Check the branch CI run in GitHub and
 confirm it passes:
 
@@ -235,9 +237,9 @@ git push origin main
 Then create an **annotated tag** for that committed version and push the tag:
 
 ```powershell
-git tag -a v1.0.2 -m "Release v1.0.2"
-git show v1.0.2 --no-patch
-git push origin v1.0.2
+git tag -a v1.0.3 -m "Release v1.0.3"
+git show v1.0.3 --no-patch
+git push origin v1.0.3
 ```
 
 Why two pushes? The first pushes the branch commit and runs normal CI. The
@@ -247,11 +249,11 @@ package is gated on tests for precisely the version being released.
 
 After pushing the tag:
 
-1. Open **Actions** and select the run whose ref is `v1.0.2`.
+1. Open **Actions** and select the run whose ref is `v1.0.3`.
 2. Wait for `test` to succeed.
 3. Confirm **Publish GitHub Release** starts afterward and succeeds.
 4. Open **Releases** and select the new release.
-5. Download the `calculator-v1.0.2.zip` asset from **Assets**.
+5. Download the `calculator-v1.0.3.zip` asset from **Assets**.
 
 Use a tag that does not already exist. If you make a mistake before pushing
 the tag, you can correct it locally. If a release with that version has
@@ -262,17 +264,17 @@ published version.
 
 The release job runs on a fresh Windows runner, after the test job:
 
-1. **Condition:** `github.event_name == 'push'` plus
-   `startsWith(github.ref, 'refs/tags/v')` filters out branch and pull-request
-   runs.
+1. **Condition:** the release job runs for pushed `v*` tags or a manual
+   dispatch. Branch pushes and pull requests only run tests.
 2. **Dependency:** `needs: test` waits for tests and blocks publishing on
    failure.
 3. **Permission:** the release job alone receives `contents: write` so it can
    create a release. The test job uses read-only contents permission.
 4. **Package:** PowerShell stages only the Python source files and README,
    excluding tests and `__pycache__`, then creates a version-named ZIP.
-5. **Publish:** GitHub CLI creates the release for the pushed tag, generates
-   release notes, and attaches the ZIP.
+5. **Publish:** for a pushed tag, GitHub CLI publishes that tag. For a manual
+   run, it creates the supplied new tag on the tested commit. Both paths
+   generate release notes and attach the ZIP.
 
 `GH_TOKEN: ${{ github.token }}` uses GitHub's short-lived, run-specific token.
 There is no personal access token in the repository. Repository Actions
@@ -312,8 +314,9 @@ your computer.
   repository if GitHub prompts you.
 - **Tests fail:** open the `test` job, select **Run tests and save output**,
   read the traceback, fix the code or test, then push another commit.
-- **Release job is skipped:** a branch or pull-request run does not publish.
-  Push a new tag starting with `v`, and make sure tests pass.
+- **Release job is skipped:** a branch push or pull-request run does not
+  publish. Push a new tag starting with `v`, or manually dispatch with a new
+  release tag, and make sure tests pass.
 - **Release job fails on GitHub CLI:** inspect the **Create public release**
   step and repository Actions permissions. The workflow needs the job-scoped
   `contents: write` permission.

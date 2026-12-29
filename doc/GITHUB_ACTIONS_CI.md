@@ -50,11 +50,13 @@ on:
 - `pull_request`: runs for pull request activity, including opening or
   updating a pull request. These runs test changes but do not publish releases.
 - `workflow_dispatch`: allows a person to start a run manually from the
-  repository's **Actions** tab. Manual runs test the selected ref; release
-  publishing is reserved for pushing a `v` version tag.
+  repository's **Actions** tab. Enter a new `vMAJOR.MINOR.PATCH` tag in the
+  required `release_tag` input. The workflow tests the selected branch and,
+  after tests pass, creates that tag and publishes its release.
 
 To run it manually, open the repository on GitHub, choose **Actions**, select
-**Calculator CI/CD**, choose **Run workflow**, select a branch, and confirm.
+**Calculator CI/CD**, choose **Run workflow**, select a branch, enter a new
+release tag, and confirm.
 
 ## 3. How one run executes
 
@@ -78,15 +80,17 @@ For a branch push, pull request, or manual run, the workflow proceeds as follows
    runner is discarded; the uploaded artifact remains available until it
    expires under the repository's artifact retention settings.
 
-When the event is a pushed version tag beginning with `v`, an additional
-release path runs:
+When a `v*` tag is pushed, or when a manual run supplies a new release tag, an
+additional release path runs:
 
 1. The `release` job waits for the `test` job (`needs: test`).
 2. If tests fail, the release job does not run.
-3. If tests pass, a fresh Windows runner checks out the tagged source.
+3. If tests pass, a fresh Windows runner checks out the triggering commit.
 4. PowerShell stages the Python source files and README, then packages them
    into a version-named ZIP. Python cache files and tests are excluded.
-5. GitHub CLI creates a public GitHub Release for the tag and uploads the ZIP.
+5. For a pushed tag, GitHub CLI publishes that existing tag. For a manual run,
+   it creates the entered tag on the tested commit, then publishes the release.
+   Both paths upload the ZIP.
 
 The report path is relative to the runner's checked-out workspace. It is not a
 permanent local disk or a cloud drive. To retrieve it, open the workflow run
@@ -110,6 +114,11 @@ on:
       - "v*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: New release version tag (for example v1.0.3)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -146,7 +155,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: windows-latest
     permissions:
@@ -155,12 +166,34 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate manual release tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne "branch") {
+            throw "Start a manual release from a branch, not from a tag."
+          }
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Release tag must use vMAJOR.MINOR.PATCH format, for example v1.0.3."
+          }
+          $existingTag = git ls-remote --refs origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not check whether the release tag already exists."
+          }
+          if ($existingTag) {
+            throw "Tag $env:RELEASE_TAG already exists. Enter a new version tag."
+          }
+
       - name: Package calculator source
         id: package
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $safeTag = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          $safeTag = $env:RELEASE_TAG -replace '[^A-Za-z0-9._-]', '-'
           $archive = "dist\calculator-$safeTag.zip"
           $stage = "dist\package"
           New-Item -ItemType Directory -Force -Path "$stage\SRC" | Out-Null
@@ -173,10 +206,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
         shell: pwsh
         run: |
-          gh release create "$env:GITHUB_REF_NAME" "$env:ARCHIVE" `
-            --title "Calculator $env:GITHUB_REF_NAME" --generate-notes --verify-tag
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            gh release create "$env:RELEASE_TAG" "$env:ARCHIVE" `
+              --target "$env:GITHUB_SHA" --title "Calculator $env:RELEASE_TAG" --generate-notes
+          } else {
+            gh release create "$env:RELEASE_TAG" "$env:ARCHIVE" `
+              --title "Calculator $env:RELEASE_TAG" --generate-notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 ```
 
 Line-by-line concepts:
@@ -203,35 +245,39 @@ Line-by-line concepts:
 - The workflow-level `permissions` grants only read access by default.
 - `release.needs: test` prevents a release from being published unless tests
   pass.
-- `github.event_name == 'push'` and `startsWith(github.ref, 'refs/tags/v')`
-  make the release job run only for a pushed tag that starts with `v`.
+- The release condition allows pushed `v*` tags and manual dispatches. Manual
+  dispatches require a new `vMAJOR.MINOR.PATCH` tag and reject a tag that
+  already exists.
 - The release job gets `contents: write` because creating a GitHub Release
   modifies repository contents. Its `GH_TOKEN` uses GitHub's automatically
   provided token; no personal access token is stored in the repository.
-- `gh release create --verify-tag` creates a release only for the already
-  pushed tag, generates release notes, and attaches the ZIP file.
+- For tag pushes, `gh release create --verify-tag` publishes the already
+  pushed tag. For manual dispatches, `gh release create --target` creates the
+  new tag on the tested commit. Both paths generate release notes and attach
+  the ZIP file.
 
 ## 5. Publish a versioned release
 
 The GitHub repository is public, so its releases and uploaded ZIP packages are
-available to download without signing in. The release workflow only publishes
-when the pushed tag starts with `v`. Create a new tag for each release; do not
-reuse a version already published.
+available to download without signing in. The workflow publishes when a
+pushed tag starts with `v`, or after a manual run supplies a new version tag.
+Create a new tag for each release; do not reuse a version already published.
 
 From the project root, after committing the changes intended for the release:
 
 ```powershell
 git status
-git tag -a v1.0.2 -m "Release v1.0.2"
-git push origin v1.0.2
+git tag -a v1.0.3 -m "Release v1.0.3"
+git push origin v1.0.3
 ```
 
-Use a new, unused version tag for each release; `v1.0.0` and `v1.0.1` have
-already been used. The tag should point at the commit that contains the
-release workflow and the source to publish. Pushing the tag starts the
-workflow. Open **Actions** and confirm the `test` job passes, then the
-**Publish GitHub Release** job runs.
-The package is named `calculator-v1.0.2.zip` and contains the `SRC` directory
+Use a new, unused version tag for each release. The tag should point at the
+commit that contains the release workflow and the source to publish. Pushing the tag starts the
+workflow. Alternatively, start **Calculator CI/CD** manually from **Actions**,
+select the branch, and enter the new tag in the `release_tag` input. Open the
+run and confirm the `test` job passes before the **Publish GitHub Release** job
+runs.
+The package is named `calculator-v1.0.3.zip` and contains the `SRC` directory
 and a root-level `README.md`, without tests or Python cache files.
 
 To share the package, send people the repository's **Releases** page or the

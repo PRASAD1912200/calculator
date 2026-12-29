@@ -33,10 +33,11 @@ python -m unittest discover -s test -p "test*.py"
 ## CI/CD
 
 GitHub Actions runs the test suite on pushes, pull requests, and manual
-workflow dispatches. On a pushed version tag beginning with `v`, it runs the
-tests first, packages the calculator source, then creates a public GitHub
-Release and uploads the ZIP package. The test log is also uploaded as the
-`calculator-test-output` workflow artifact.
+workflow dispatches. A pushed version tag beginning with `v` automatically
+publishes a release after tests pass. A manual run also publishes a release
+after tests pass; enter a new `vMAJOR.MINOR.PATCH` tag in the **Release tag**
+input, and the workflow creates that tag on the selected branch commit. The
+test log is uploaded as the `calculator-test-output` workflow artifact.
 
 See [GitHub Actions CI/CD: Step-by-Step Guide](GITHUB_ACTIONS_CI.md) for a
 detailed explanation of workflow steps, triggers, runners, releases, and
@@ -52,14 +53,17 @@ For classroom use, download the
 [beginner presentation](GitHub_Actions_CI_CD_Beginners.pptx) and follow its
 [natural-language presenter transcript](GITHUB_ACTIONS_CI_CD_PRESENTER_TRANSCRIPT.md).
 
-To publish a release, push a new version tag, for example:
+To publish a release automatically, push a new version tag:
 
 ```powershell
-git tag -a v1.0.2 -m "Release v1.0.2"
-git push origin v1.0.2
+git tag -a v1.0.3 -m "Release v1.0.3"
+git push origin v1.0.3
 ```
 
-Use a new, unused version tag for each release. The package can be downloaded
-from the repository's **Releases** page. Public availability makes it
-downloadable; a license is still needed to grant others permission to reuse or
-redistribute the source.
+Alternatively, open **Actions > Calculator CI/CD > Run workflow**, select the
+branch to release, enter a new, unused version tag such as `v1.0.3`, and start the run.
+The workflow tests that branch commit before creating its tag and release.
+Always use a new, unused version tag. The package can be downloaded from the
+repository's **Releases** page. Public availability makes it downloadable; a
+license is still needed to grant others permission to reuse or redistribute
+the source.

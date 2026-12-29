@@ -84,11 +84,13 @@ events, jobs, and then steps."
 
 "This workflow listens for three events. A push means a commit or tag was
 sent to GitHub. A pull request means someone is asking to merge changes into
-another branch. A manual dispatch lets us start a test from the Actions tab.
+another branch. A manual dispatch lets us start a test and release from the
+Actions tab by supplying a new version tag.
 
 "All three can run the test job. A normal branch push or pull request does
-not publish a release. A pushed tag like `v1.0.1` makes the release job
-eligible, but it still cannot run until tests pass.
+not publish a release. A pushed tag like `v1.0.1`, or a manual run with a new
+release tag, makes the release job eligible, but it still cannot run until
+tests pass.
 
 "This is why we always ask two questions when looking at a run: what event
 started it, and which branch or tag did it test?"
@@ -165,8 +167,8 @@ not move forward as new work is added. We use version-like names:
 the third is the patch version. For this beginner project, remember the
 practical rule: use a new, unused tag for every release.
 
-"We already published `v1.0.0` and `v1.0.1`, so don't reuse either tag.
-Our next example will use `v1.0.2`."
+"Use a new tag that has not already been published. Our example will use
+`v1.0.3`; first check that this tag is still unused."
 
 ## Slide 10 — Publish a new release
 
@@ -175,33 +177,36 @@ Our next example will use `v1.0.2`."
 "First, commit and push the code you want to release. That push gives us an
 ordinary CI run, so we can check that the branch is healthy.
 
-"After that, create an annotated tag pointing at the commit and push the tag.
-The tag push starts another workflow run. The test job runs against the
-tagged commit itself; only after it passes does the release job proceed.
+"Alternatively, use **Actions > Calculator CI/CD > Run workflow**. Select the
+branch, enter a new version tag such as `v1.0.3`, and start the run. The test
+job checks the selected commit; only after it passes does the workflow create
+the tag and release.
 
-"That second run is intentional. We want to test the exact version we are
-about to publish, not merely an earlier branch state."
+"For automatic publishing, create an annotated tag pointing at the commit and
+push the tag. That tag push starts a workflow run which tests the tagged
+commit before publishing."
 
 **Explain each command:**
 
 - "`git tag -a` creates an annotated version tag with a message."
 - "`git show` lets us confirm which commit the tag points to."
-- "`git push origin v1.0.2` sends the tag to GitHub and triggers the tag run."
+- "`git push origin v1.0.3` sends the tag to GitHub and triggers the tag run."
 
-**Caution:** "`v1.0.2` is a teaching example. Check that a version is unused
+**Caution:** "`v1.0.3` is a teaching example. Check that a version is unused
 before pushing it."
 
 ## Slide 11 — What the release job actually does
 
 **Say:**
 
-"The release job has three important safety controls. The condition limits it
-to tags starting with `v`. `needs: test` waits for successful tests. And the
-job receives `contents: write` only because creating a GitHub Release
-requires write access.
+"The release job has three important safety controls. It runs only for a
+pushed `v` tag or a manual release run with a new version tag. `needs: test`
+waits for successful tests. And the job receives `contents: write` only
+because creating a GitHub Release requires write access.
 
-"It then checks out the tagged code, stages the Python source and README,
-creates a ZIP, and runs GitHub CLI to attach that ZIP to a release.
+"It stages the tested Python source and README, creates a ZIP, and runs GitHub
+CLI to publish the release. For manual releases, the new tag points at the
+selected and tested branch commit."
 
 "The workflow uses GitHub's temporary `github.token`; it does not store a
 personal access token in the source code. Keeping permissions narrow is an
@@ -233,10 +238,10 @@ to the **Assets** list.
 
 **Say:**
 
-"Let's recap the whole path. A developer commits and pushes. GitHub sees an
-event, gives a job a runner, checks out the code, sets up Python, and runs
-tests. It saves the report. For a version tag only, successful tests unlock
-the release job, which packages and publishes a ZIP.
+"Let's recap the whole path. A developer commits and pushes, pushes a version
+tag, or manually starts a run with a new version tag. GitHub checks out the
+code, sets up Python, and runs tests. It saves the report. A pushed version
+tag or a manual release request unlocks publishing only after tests pass.
 
 "When something goes wrong, check the event and ref first, then the job
 status, then the failing step's log. If there is no release, ask whether this
